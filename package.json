@@ -1,0 +1,20 @@
+{
+  "name": "sta-ssh",
+  "version": "1.0.2",
+  "description": "St Andrews CS SSH & Proxy Setup Tool",
+  "main": "index.js",
+  "bin": {
+    "sta-ssh": "./index.js"
+  },
+  "preferGlobal": true,
+  "keywords": [
+    "st-andrews",
+    "ssh",
+    "socks5",
+    "proxy"
+  ],
+  "engines": {
+    "node": ">=12.0.0"
+  },
+  "license": "MIT"
+}

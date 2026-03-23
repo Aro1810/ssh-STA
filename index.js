@@ -1,0 +1,175 @@
+#!/usr/bin/env node
+const fs = require("fs");
+const path = require("path");
+const { execSync } = require("child_process");
+const os = require("os");
+const readline = require("readline");
+
+// Professional terminal colors
+const cyan = "\x1b[36m";
+const green = "\x1b[32m";
+const yellow = "\x1b[33m";
+const bold = "\x1b[1m";
+const reset = "\x1b[0m";
+
+const sshDir = path.join(os.homedir(), ".ssh");
+const desktopDir = path.join(os.homedir(), "Desktop", "STA_SSH_KEYS");
+const configPath = path.join(sshDir, "config");
+const zshrcPath = path.join(os.homedir(), ".zshrc");
+const keyPath = path.join(sshDir, "id_ed25519");
+const pubKeyPath = `${keyPath}.pub`;
+const certPath = `${keyPath}-cert.pub`;
+
+const rl = readline.createInterface({
+  input: process.stdin,
+  output: process.stdout,
+});
+
+function printCheatSheet() {
+  console.log(`\n${bold}${cyan}CS SSH CHEAT SHEET:${reset}`);
+  console.log(`${cyan}--------------------------------------${reset}`);
+  console.log(`${bold}1. START TUNNEL:${reset}  Type ${green}'sshj'${reset}`);
+  console.log(
+    `${bold}2. CONNECT LAB:${reset}   Type ${green}'ssh uni'${reset}`,
+  );
+  console.log(
+    `${bold}3. STOP TUNNEL:${reset}    Type ${green}'sshj-stop'${reset}`,
+  );
+  console.log(`\n${bold}FIREFOX SETUP (To browse Uni sites):${reset}`);
+  console.log("   - Settings > General > Network Settings.");
+  console.log("   - Manual proxy -> SOCKS Host: 127.0.0.1 | Port: 8080");
+  console.log(`   - ${yellow}Check: 'Proxy DNS when using SOCKS v5'${reset}`);
+}
+
+async function run() {
+  const args = process.argv.slice(2);
+
+  // --- MODE: INSTALL CERTIFICATE ---
+  if (args[0] === "--install" && args[1]) {
+    const certSource = path.resolve(args[1]);
+    if (!fs.existsSync(certSource)) {
+      console.error(`\n${yellow}Error: Could not find the file at:${reset}`);
+      console.error(`${certSource}`);
+      console.log(
+        `\n${bold}Tip:${reset} Type ${cyan}'npx sta-ssh --install '${reset} then drag the file into this window.`,
+      );
+      process.exit(1);
+    }
+
+    if (!fs.existsSync(sshDir)) fs.mkdirSync(sshDir, { mode: 0o700 });
+    fs.copyFileSync(certSource, certPath);
+    console.log(`\n${green}Certificate installed successfully!${reset}`);
+
+    try {
+      execSync("ssh-add -D", { stdio: "ignore" });
+      execSync(`ssh-add ${keyPath}`, { stdio: "ignore" });
+      console.log(`${green}🔑 SSH Agent refreshed.${reset}`);
+    } catch (e) {}
+
+    printCheatSheet();
+    process.exit(0);
+  }
+
+  // --- MODE: INITIAL SETUP ---
+  console.log(`\n${bold}${cyan}======================================${reset}`);
+  console.log(`${bold}${cyan}      St Andrews CS SSH Setup         ${reset}`);
+  console.log(`${bold}${cyan}======================================${reset}\n`);
+
+  const uid = await new Promise((resolve) =>
+    rl.question(
+      `${bold}Enter your University ID (e.g., aa397):${reset} `,
+      resolve,
+    ),
+  );
+  if (!uid) {
+    process.exit(1);
+  }
+
+  if (!fs.existsSync(sshDir)) fs.mkdirSync(sshDir, { mode: 0o700 });
+
+  if (!fs.existsSync(keyPath)) {
+    console.log(`${yellow}Generating new SSH key pair...${reset}`);
+    execSync(`ssh-keygen -t ed25519 -N "" -f "${keyPath}"`, {
+      stdio: "inherit",
+    });
+  }
+
+  // Copy to Desktop
+  if (!fs.existsSync(desktopDir)) fs.mkdirSync(desktopDir);
+  const desktopKeyPath = path.join(desktopDir, "SUBMIT_THIS_KEY.pub");
+  fs.copyFileSync(pubKeyPath, desktopKeyPath);
+
+  // SSH Config & Aliases
+  const configEntry = `\nHost uni\n    HostName ${uid}.teaching.cs.st-andrews.ac.uk\n    User ${uid}\n    ProxyJump jump\n\nHost jump\n    HostName jump.cs.st-andrews.ac.uk\n    User ${uid}\n`;
+  if (
+    !fs.existsSync(configPath) ||
+    !fs.readFileSync(configPath, "utf8").includes(`${uid}.teaching`)
+  ) {
+    fs.appendFileSync(configPath, configEntry);
+  }
+
+  const aliases = `\n# St Andrews SSH Shortcuts\nalias sshj='ssh -f -N -D 8080 jump'\nalias sshj-stop='pkill -f \"ssh -f -N -D 8080\"'\n`;
+  if (
+    fs.existsSync(zshrcPath) &&
+    !fs.readFileSync(zshrcPath, "utf8").includes("alias sshj=")
+  ) {
+    fs.appendFileSync(zshrcPath, aliases);
+  }
+
+  const pubKey = fs.readFileSync(pubKeyPath, "utf8").trim();
+  try {
+    const copyCmd = process.platform === "darwin" ? "pbcopy" : "clip";
+    execSync(`echo "${pubKey}" | ${copyCmd}`);
+    console.log(`${green}Public key COPIED to clipboard!${reset}`);
+  } catch (e) {}
+
+  console.log(`\n${bold}YOUR PUBLIC KEY:${reset}\n${cyan}${pubKey}${reset}`);
+  console.log(
+    `\n${bold}KEY FILE SAVED TO:${reset}\n${cyan}${desktopKeyPath}${reset}`,
+  );
+
+  console.log(`\n${bold}--- NEXT STEPS ---${reset}`);
+  console.log(`1. The Portal will open. Log in and request your certificate.`);
+  console.log(
+    `2. Check your email for a link to ${green}submit${reset} your key.`,
+  );
+  console.log(
+    `3. Paste the key or upload the file from your ${bold}Desktop folder${reset}.`,
+  );
+
+  await new Promise((resolve) =>
+    rl.question(
+      `\n⌨  ${bold}Press ENTER to open the portal...${reset}`,
+      resolve,
+    ),
+  );
+
+  execSync(
+    `${process.platform === "darwin" ? "open" : "start"} https://setup.cs.st-andrews.ac.uk/cgi-bin/certs/certs.cgi`,
+  );
+
+  console.log(
+    `\n${cyan}------------------------------------------------------------${reset}`,
+  );
+  console.log(`${bold}FINISH SETUP (After you get the email):${reset}`);
+  console.log(
+    `The University will email you a file (e.g., id_ed25519-cert.pub).`,
+  );
+  console.log(`Download it, then run this command:`);
+  console.log(
+    `\n${yellow}npx sta-ssh --install ~/Downloads/id_ed25519-cert.pub${reset}`,
+  );
+  console.log(
+    `\n${bold}Note:${reset} If you saved the file somewhere else, just type:`,
+  );
+  console.log(
+    `${cyan}npx sta-ssh --install ${reset} (and drag the file into this window)`,
+  );
+  console.log(
+    `${cyan}------------------------------------------------------------${reset}\n`,
+  );
+
+  rl.close();
+}
+
+run();

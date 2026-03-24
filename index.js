@@ -13,12 +13,18 @@ const bold = "\x1b[1m";
 const reset = "\x1b[0m";
 
 const sshDir = path.join(os.homedir(), ".ssh");
-const desktopDir = path.join(os.homedir(), "Desktop", "STA_SSH_KEYS");
+const desktopPath = path.join(os.homedir(), "Desktop");
+
+// Fallback logic: If Desktop doesn't exist, use current directory
+const targetBaseDir = fs.existsSync(desktopPath) ? desktopPath : process.cwd();
+const keyExportDir = path.join(targetBaseDir, "STA_SSH_KEYS");
+
 const configPath = path.join(sshDir, "config");
 const zshrcPath = path.join(os.homedir(), ".zshrc");
 const keyPath = path.join(sshDir, "id_ed25519");
 const pubKeyPath = `${keyPath}.pub`;
 const certPath = `${keyPath}-cert.pub`;
+const portalUrl = "https://setup.cs.st-andrews.ac.uk/cgi-bin/certs/certs.cgi";
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -59,6 +65,9 @@ async function run() {
     if (!fs.existsSync(sshDir)) fs.mkdirSync(sshDir, { mode: 0o700 });
     fs.copyFileSync(certSource, certPath);
     console.log(`\n${green}Certificate installed successfully!${reset}`);
+    console.log(
+      `${bold}${yellow}NOTE: Setup is now COMPLETE. You do not need to run this setup again!${reset}`,
+    );
 
     try {
       execSync("ssh-add -D", { stdio: "ignore" });
@@ -74,6 +83,9 @@ async function run() {
   console.log(`\n${bold}${cyan}======================================${reset}`);
   console.log(`${bold}${cyan}      St Andrews CS SSH Setup         ${reset}`);
   console.log(`${bold}${cyan}======================================${reset}\n`);
+  console.log(
+    `${yellow}Notice: This setup is only required ONCE per year/key.${reset}\n`,
+  );
 
   const uid = await new Promise((resolve) =>
     rl.question(
@@ -81,9 +93,7 @@ async function run() {
       resolve,
     ),
   );
-  if (!uid) {
-    process.exit(1);
-  }
+  if (!uid) process.exit(1);
 
   if (!fs.existsSync(sshDir)) fs.mkdirSync(sshDir, { mode: 0o700 });
 
@@ -94,12 +104,12 @@ async function run() {
     });
   }
 
-  // Copy to Desktop
-  if (!fs.existsSync(desktopDir)) fs.mkdirSync(desktopDir);
-  const desktopKeyPath = path.join(desktopDir, "SUBMIT_THIS_KEY.pub");
+  // Safe Export Folder logic
+  if (!fs.existsSync(keyExportDir)) fs.mkdirSync(keyExportDir);
+  const desktopKeyPath = path.join(keyExportDir, "SUBMIT_THIS_KEY.pub");
   fs.copyFileSync(pubKeyPath, desktopKeyPath);
 
-  // SSH Config & Aliases
+  // Config & Aliases
   const configEntry = `\nHost uni\n    HostName ${uid}.teaching.cs.st-andrews.ac.uk\n    User ${uid}\n    ProxyJump jump\n\nHost jump\n    HostName jump.cs.st-andrews.ac.uk\n    User ${uid}\n`;
   if (
     !fs.existsSync(configPath) ||
@@ -120,50 +130,56 @@ async function run() {
   try {
     const copyCmd = process.platform === "darwin" ? "pbcopy" : "clip";
     execSync(`echo "${pubKey}" | ${copyCmd}`);
-    console.log(`${green}Public key COPIED to clipboard!${reset}`);
+    console.log(`${green} Public key COPIED to clipboard!${reset}`);
   } catch (e) {}
 
   console.log(`\n${bold}YOUR PUBLIC KEY:${reset}\n${cyan}${pubKey}${reset}`);
-  console.log(
-    `\n${bold}KEY FILE SAVED TO:${reset}\n${cyan}${desktopKeyPath}${reset}`,
-  );
+  console.log(`\n${bold} KEY FILE SAVED TO:${reset}`);
+  console.log(`${cyan}${desktopKeyPath}${reset}`);
+  if (!fs.existsSync(desktopPath)) {
+    console.log(
+      `${yellow}(Desktop not found, saved to current folder instead)${reset}`,
+    );
+  }
 
   console.log(`\n${bold}--- NEXT STEPS ---${reset}`);
-  console.log(`1. The Portal will open. Log in and request your certificate.`);
+  console.log(`1. The Portal will open (or use the link below).`);
+  console.log(`2. Log in and request your certificate.`);
+  console.log(`3. Check your email for a link to submit your key.`);
   console.log(
-    `2. Check your email for a link to ${green}submit${reset} your key.`,
+    `4. Paste the key or upload the file from the ${bold}STA_SSH_KEYS${reset} folder.`,
   );
-  console.log(
-    `3. Paste the key or upload the file from your ${bold}Desktop folder${reset}.`,
-  );
+
+  console.log(`\n${bold}Portal URL:${reset} ${cyan}${portalUrl}${reset}`);
 
   await new Promise((resolve) =>
     rl.question(
-      `\n⌨  ${bold}Press ENTER to open the portal...${reset}`,
+      `\n⌨  ${bold}Press ENTER to attempt to open the portal...${reset}`,
       resolve,
     ),
   );
 
-  execSync(
-    `${process.platform === "darwin" ? "open" : "start"} https://setup.cs.st-andrews.ac.uk/cgi-bin/certs/certs.cgi`,
-  );
+  try {
+    execSync(
+      `${process.platform === "darwin" ? "open" : "start"} ${portalUrl}`,
+    );
+  } catch (e) {
+    console.log(`\n${yellow}⚠️  Could not open browser automatically.${reset}`);
+    console.log(`Please visit the URL manually: ${cyan}${portalUrl}${reset}`);
+  }
 
   console.log(
     `\n${cyan}------------------------------------------------------------${reset}`,
   );
-  console.log(`${bold}FINISH SETUP (After you get the email):${reset}`);
   console.log(
-    `The University will email you a file (e.g., id_ed25519-cert.pub).`,
+    `${bold}FINISH SETUP (Only do this once you get the email):${reset}`,
   );
-  console.log(`Download it, then run this command:`);
+  console.log(`Once you have the cert file, run:`);
   console.log(
     `\n${yellow}npx sta-ssh --install ~/Downloads/id_ed25519-cert.pub${reset}`,
   );
   console.log(
-    `\n${bold}Note:${reset} If you saved the file somewhere else, just type:`,
-  );
-  console.log(
-    `${cyan}npx sta-ssh --install ${reset} (and drag the file into this window)`,
+    `\n${green}After that, just use 'ssh uni' or 'sshj' directly!${reset}`,
   );
   console.log(
     `${cyan}------------------------------------------------------------${reset}\n`,

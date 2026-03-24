@@ -5,10 +5,11 @@ const { execSync } = require("child_process");
 const os = require("os");
 const readline = require("readline");
 
-// Professional terminal colors
+// terminal colors
 const cyan = "\x1b[36m";
 const green = "\x1b[32m";
 const yellow = "\x1b[33m";
+const magenta = "\x1b[35m";
 const bold = "\x1b[1m";
 const reset = "\x1b[0m";
 
@@ -49,6 +50,10 @@ function printCheatSheet() {
 
 async function run() {
   const args = process.argv.slice(2);
+  // Detect if run via 'vote-aro' or 'sta-ssh'
+  const binaryName = process.argv[1].includes("vote-aro")
+    ? "vote-aro"
+    : "sta-ssh";
 
   // --- MODE: INSTALL CERTIFICATE ---
   if (args[0] === "--install" && args[1]) {
@@ -57,16 +62,17 @@ async function run() {
       console.error(`\n${yellow}Error: Could not find the file at:${reset}`);
       console.error(`${certSource}`);
       console.log(
-        `\n${bold}Tip:${reset} Type ${cyan}'npx sta-ssh --install '${reset} then drag the file into this window.`,
+        `\n${bold}Tip:${reset} Type ${cyan}'npx ${binaryName} --install '${reset} then drag the file into this window.`,
       );
       process.exit(1);
     }
 
     if (!fs.existsSync(sshDir)) fs.mkdirSync(sshDir, { mode: 0o700 });
     fs.copyFileSync(certSource, certPath);
+
     console.log(`\n${green}Certificate installed successfully!${reset}`);
     console.log(
-      `${bold}${yellow}NOTE: Setup is now COMPLETE. You do not need to run this setup again!${reset}`,
+      `${bold}${yellow}NOTE: Setup is now COMPLETE. You do not need to run this script again!${reset}`,
     );
 
     try {
@@ -74,6 +80,24 @@ async function run() {
       execSync(`ssh-add ${keyPath}`, { stdio: "ignore" });
       console.log(`${green}🔑 SSH Agent refreshed.${reset}`);
     } catch (e) {}
+
+    console.log(
+      `\n${bold}From now on, just use these commands directly:${reset}`,
+    );
+    console.log(`  ${cyan}ssh uni${reset}      →  Connect to Lab VM`);
+    console.log(
+      `  ${cyan}sshj${reset}         →  Start Web Tunnel (Studres/MMS/Gitlab)`,
+    );
+    console.log(`  ${cyan}sshj-stop${reset}    →  Kill Web Tunnel`);
+    console.log(`  ${cyan}ssh jump${reset}     →  Connect to Gateway only`);
+
+    console.log(
+      `\n${magenta}${bold}🚀 Thanks for the support! #VoteAro${reset}`,
+    );
+
+    console.log(
+      `\n${yellow}${bold}TIP:${reset} If commands don't work yet, restart your terminal!`,
+    );
 
     printCheatSheet();
     process.exit(0);
@@ -109,7 +133,7 @@ async function run() {
   const desktopKeyPath = path.join(keyExportDir, "SUBMIT_THIS_KEY.pub");
   fs.copyFileSync(pubKeyPath, desktopKeyPath);
 
-  // Config & Aliases
+  // SSH Config & Aliases
   const configEntry = `\nHost uni\n    HostName ${uid}.teaching.cs.st-andrews.ac.uk\n    User ${uid}\n    ProxyJump jump\n\nHost jump\n    HostName jump.cs.st-andrews.ac.uk\n    User ${uid}\n`;
   if (
     !fs.existsSync(configPath) ||
@@ -130,12 +154,14 @@ async function run() {
   try {
     const copyCmd = process.platform === "darwin" ? "pbcopy" : "clip";
     execSync(`echo "${pubKey}" | ${copyCmd}`);
-    console.log(`${green} Public key COPIED to clipboard!${reset}`);
+    console.log(`${green}Public key COPIED to clipboard!${reset}`);
   } catch (e) {}
 
   console.log(`\n${bold}YOUR PUBLIC KEY:${reset}\n${cyan}${pubKey}${reset}`);
-  console.log(`\n${bold} KEY FILE SAVED TO:${reset}`);
-  console.log(`${cyan}${desktopKeyPath}${reset}`);
+  console.log(
+    `\n${bold}KEY FILE SAVED TO:${reset}\n${cyan}${desktopKeyPath}${reset}`,
+  );
+
   if (!fs.existsSync(desktopPath)) {
     console.log(
       `${yellow}(Desktop not found, saved to current folder instead)${reset}`,
@@ -147,7 +173,7 @@ async function run() {
   console.log(`2. Log in and request your certificate.`);
   console.log(`3. Check your email for a link to submit your key.`);
   console.log(
-    `4. Paste the key or upload the file from the ${bold}STA_SSH_KEYS${reset} folder.`,
+    `4. Paste the key or upload the file from ${bold}STA_SSH_KEYS${reset}.`,
   );
 
   console.log(`\n${bold}Portal URL:${reset} ${cyan}${portalUrl}${reset}`);
@@ -164,27 +190,31 @@ async function run() {
       `${process.platform === "darwin" ? "open" : "start"} ${portalUrl}`,
     );
   } catch (e) {
-    console.log(`\n${yellow}⚠️  Could not open browser automatically.${reset}`);
+    console.log(`\n${yellow}Could not open browser automatically.${reset}`);
     console.log(`Please visit the URL manually: ${cyan}${portalUrl}${reset}`);
   }
 
   console.log(
     `\n${cyan}------------------------------------------------------------${reset}`,
   );
-  console.log(
-    `${bold}FINISH SETUP (Only do this once you get the email):${reset}`,
-  );
+  console.log(`${bold}FINISH SETUP (After you get the email):${reset}`);
   console.log(`Once you have the cert file, run:`);
   console.log(
-    `\n${yellow}npx sta-ssh --install ~/Downloads/id_ed25519-cert.pub${reset}`,
+    `\n${yellow}npx vote-aro --install ~/Downloads/id_ed25519-cert.pub${reset}`,
   );
   console.log(
     `\n${green}After that, just use 'ssh uni' or 'sshj' directly!${reset}`,
   );
   console.log(
+    `${green}You are not required to run this setup script again.${reset}`,
+  );
+  console.log(
     `${cyan}------------------------------------------------------------${reset}\n`,
   );
-
+  console.log(
+    `\n${magenta}${bold}✨ Thanks for your support and vote! ✨${reset}`,
+  );
+  console.log(`${yellow}🚀 Together, let's make CS better. #VoteAro${reset}`);
   rl.close();
 }
 

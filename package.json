@@ -1,6 +1,6 @@
 {
   "name": "sta-ssh",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "St Andrews CS SSH & Proxy Setup Tool",
   "main": "index.js",
   "bin": {

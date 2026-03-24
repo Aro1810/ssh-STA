@@ -1,5 +1,5 @@
 {
-  "name": "sta-ssh",
+  "name": "vote-aro",
   "version": "1.0.4",
   "description": "St Andrews CS SSH & Proxy Setup Tool",
   "main": "index.js",
